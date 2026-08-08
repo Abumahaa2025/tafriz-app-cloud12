@@ -2,7 +2,10 @@ import * as React from "react";
 import { Download, Upload, MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { nativeShareText } from "@/lib/native-share";
-import { pickSpreadsheetDetailed } from "@/lib/pick-spreadsheet";
+import {
+  resultFromFileList,
+  spreadsheetAcceptForDevice,
+} from "@/lib/pick-spreadsheet";
 import { cn } from "@/lib/utils";
 
 interface ImportExportBarProps {
@@ -23,27 +26,32 @@ export function ImportExportBar({
   buildExportText,
   exportFileName = "نتائج-الفرز.txt",
 }: ImportExportBarProps) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const [status, setStatus] = React.useState<string | null>(null);
-  const [picking, setPicking] = React.useState(false);
+  const accept = spreadsheetAcceptForDevice();
 
   function flashStatus(msg: string) {
     setStatus(msg);
     setTimeout(() => setStatus(null), 2500);
   }
 
-  async function handleImportClick() {
-    if (picking) return;
-    setPicking(true);
-    try {
-      const result = await pickSpreadsheetDetailed();
-      if (result.status === "rejected") {
-        flashStatus("اختر ملف Excel أو CSV من الملفات — وليس الكاميرا");
-        return;
-      }
-      if (result.status === "picked") onImport(result.file);
-    } finally {
-      setPicking(false);
+  function handleImportClick() {
+    const el = inputRef.current;
+    if (!el) return;
+    el.accept = accept;
+    el.setAttribute("accept", accept);
+    el.removeAttribute("capture");
+    el.click();
+  }
+
+  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const result = resultFromFileList(e.target.files);
+    e.target.value = "";
+    if (result.status === "rejected") {
+      flashStatus("اختر ملف Excel أو CSV من الملفات — وليس الكاميرا");
+      return;
     }
+    if (result.status === "picked") onImport(result.file);
   }
 
   async function handleExport() {
@@ -88,15 +96,22 @@ export function ImportExportBar({
 
   return (
     <div className="flex flex-col gap-1">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        className="sr-only"
+        tabIndex={-1}
+        onChange={handleInputChange}
+      />
       <div className="flex gap-2">
         <button
           type="button"
-          disabled={picking}
-          onClick={() => void handleImportClick()}
+          onClick={handleImportClick}
           className={cn(buttonVariants({ variant: "secondary" }), "flex-1")}
         >
           <Upload className="h-4 w-4" />
-          {picking ? "جارٍ..." : "استيراد"}
+          استيراد
         </button>
         <Button variant="secondary" className="flex-1" onClick={() => void handleExport()}>
           <Download className="h-4 w-4" />

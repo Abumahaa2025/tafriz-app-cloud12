@@ -2,7 +2,10 @@ import * as React from "react";
 import { FileSpreadsheet, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { pickSpreadsheetDetailed } from "@/lib/pick-spreadsheet";
+import {
+  resultFromFileList,
+  spreadsheetAcceptForDevice,
+} from "@/lib/pick-spreadsheet";
 
 interface FileDropCardProps {
   label: string;
@@ -16,9 +19,8 @@ interface FileDropCardProps {
 
 /**
  * استيراد Excel موحّد (فرز + تشيك):
- * - زر onClick → pickSpreadsheetDetailed (إيماءة مستخدم مباشرة)
- * - على الجوال: accept بالامتدادات فقط (.xlsx…) لمنع قائمة الكاميرا/الصور
- * - التحقق من امتداد Excel بعد الاختيار
+ * - input داخل label → نقرة المستخدم تفتح المستندات مباشرة (أفضل على سامسونج)
+ * - accept بالامتدادات فقط على الجوال لمنع قائمة الكاميرا/الصور
  */
 export function FileDropCard({
   label,
@@ -28,40 +30,57 @@ export function FileDropCard({
   onSelect,
   onClear,
 }: FileDropCardProps) {
-  const [picking, setPicking] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const [pickError, setPickError] = React.useState<string | null>(null);
+  const accept = spreadsheetAcceptForDevice();
   const defaultHint =
     "يفتح مستندات الجهاز (التنزيلات، الملفات، Drive) — ملف .xlsx أو .xls أو .csv";
 
-  async function openPicker() {
-    if (picking) return;
-    setPickError(null);
-    setPicking(true);
-    try {
-      const result = await pickSpreadsheetDetailed();
-      if (result.status === "rejected") {
-        setPickError("هذا ليس ملف Excel. اختر ملفًا ينتهي بـ .xlsx أو .xls أو .csv");
-        return;
-      }
-      if (result.status === "picked") onSelect(result.file);
-    } finally {
-      setPicking(false);
+  function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const result = resultFromFileList(e.target.files);
+    // السماح بإعادة اختيار نفس الملف
+    e.target.value = "";
+    if (result.status === "rejected") {
+      setPickError("هذا ليس ملف Excel. اختر ملفًا ينتهي بـ .xlsx أو .xls أو .csv");
+      return;
     }
+    if (result.status === "picked") {
+      setPickError(null);
+      onSelect(result.file);
+    }
+  }
+
+  function openNativePicker() {
+    setPickError(null);
+    const el = inputRef.current;
+    if (!el) return;
+    el.accept = accept;
+    el.setAttribute("accept", accept);
+    el.removeAttribute("capture");
+    el.click();
   }
 
   return (
     <div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        className="sr-only"
+        tabIndex={-1}
+        onChange={handleInputChange}
+      />
+
       {!file ? (
         <button
           type="button"
-          onClick={() => void openPicker()}
-          disabled={picking}
+          onClick={openNativePicker}
           className={cn(
-            "flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/40 py-8 text-muted-foreground transition-colors hover:border-primary hover:bg-secondary/40 disabled:opacity-60"
+            "flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/40 py-8 text-muted-foreground transition-colors hover:border-primary hover:bg-secondary/40"
           )}
         >
           <FileSpreadsheet className="h-7 w-7 text-primary" />
-          <span className="text-sm font-bold">{picking ? "جارٍ فتح الملفات..." : label}</span>
+          <span className="text-sm font-bold">{label}</span>
           <span className="px-4 text-center text-[11px] leading-4">{hint ?? defaultHint}</span>
         </button>
       ) : (
@@ -76,7 +95,7 @@ export function FileDropCard({
           </button>
           <button
             type="button"
-            onClick={() => void openPicker()}
+            onClick={openNativePicker}
             className="flex min-w-0 flex-1 flex-col items-end gap-0.5 text-right"
           >
             <span className="w-full truncate text-sm font-bold">{file.name}</span>
@@ -84,7 +103,7 @@ export function FileDropCard({
           </button>
           <button
             type="button"
-            onClick={() => void openPicker()}
+            onClick={openNativePicker}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background"
             aria-label="اختيار ملف"
           >
