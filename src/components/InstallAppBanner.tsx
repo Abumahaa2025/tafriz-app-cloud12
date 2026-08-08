@@ -31,6 +31,7 @@ export function InstallAppBanner() {
   const [forceHelp, setForceHelp] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const [apkHint, setApkHint] = React.useState<string | null>(null);
+  const [apkDownloaded, setApkDownloaded] = React.useState(false);
   const installRef = React.useRef<null | (() => Promise<string>)>(null);
   const manualKind = React.useMemo(() => detectInstallManualKind(), []);
   const android = React.useMemo(() => isAndroidDevice(), []);
@@ -114,8 +115,9 @@ export function InstallAppBanner() {
   }
 
   function downloadAndroidApk() {
+    setApkDownloaded(true);
     setApkHint(
-      "بدأ التنزيل… من شريط التنزيلات أو Downloads افتح Tafriz.apk وثبّته. فعّل التثبيت من هذا المتصفح إن طلب النظام."
+      "تم التنزيل. من Downloads افتح Tafriz.apk وثبّته، ثم اضغط «فتح التطبيق». فعّل إذن التثبيت من المتصفح إن طُلب."
     );
     startAndroidApkDownload();
   }
@@ -128,16 +130,30 @@ export function InstallAppBanner() {
 
   const subtitle =
     state === "ready"
-      ? "اضغط «تثبيت الآن» ثم أكّد نافذة النظام — بعدها يظهر «فتح التطبيق»."
+      ? "المسار: تثبيت الآن ← جاري التثبيت ← فتح التطبيق."
       : state === "waiting"
-        ? "أكّد «إضافة» في نافذة النظام. إن كانت في الإشعارات افتحها الآن وأكّد."
+        ? "أكّد «إضافة» في نافذة النظام — بعدها يظهر «فتح التطبيق»."
         : state === "installed"
-          ? "تم التثبيت بنجاح. اضغط «فتح التطبيق»."
-          : "إن لم يظهر موجّه النظام، استخدم الخطوات المختصرة بالأسفل.";
+          ? "تم التثبيت. اضغط «فتح التطبيق»."
+          : apkDownloaded
+            ? "ثبّت Tafriz.apk من التنزيلات ثم اضغط «فتح التطبيق»."
+            : "المسار: تنزيل ← تثبيت ← جاري التثبيت ← فتح التطبيق.";
+
+  const step =
+    state === "installed" ? 4 : state === "waiting" ? 3 : apkDownloaded || state === "ready" ? 2 : 1;
 
   return (
     <div className={`fixed inset-x-0 z-40 px-4 ${hasBottomNav ? "bottom-[4.75rem]" : "bottom-4"}`}>
       <div className="mx-auto flex max-w-md flex-col gap-2 rounded-2xl border border-primary/25 bg-background/95 p-3 shadow-lg backdrop-blur">
+        <div className="flex items-center justify-between gap-0.5 text-[9px] font-bold">
+          <span className={`rounded-full px-1.5 py-0.5 ${step >= 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>تنزيل</span>
+          <span className="h-px flex-1 bg-primary/20" />
+          <span className={`rounded-full px-1.5 py-0.5 ${step >= 2 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>تثبيت</span>
+          <span className="h-px flex-1 bg-primary/20" />
+          <span className={`rounded-full px-1.5 py-0.5 ${step >= 3 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>جاري التثبيت</span>
+          <span className="h-px flex-1 bg-primary/20" />
+          <span className={`rounded-full px-1.5 py-0.5 ${step >= 4 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>فتح</span>
+        </div>
         <div className="flex items-start gap-2">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
             {state === "installed" ? (
@@ -151,10 +167,12 @@ export function InstallAppBanner() {
           <div className="flex flex-1 flex-col gap-0.5 text-right">
             <p className="text-sm font-black text-foreground">
               {state === "installed"
-                ? "تم التثبيت"
+                ? "فتح التطبيق"
                 : state === "waiting"
                   ? "جاري التثبيت…"
-                  : "تثبيت الآن"}
+                  : apkDownloaded
+                    ? "ثبّت ثم افتح"
+                    : "تثبيت / تنزيل"}
             </p>
             <p className="text-[11px] leading-relaxed text-muted-foreground">{subtitle}</p>
           </div>
@@ -187,7 +205,7 @@ export function InstallAppBanner() {
             <Loader2 className="h-4 w-4 animate-spin" />
             جاري التثبيت…
           </Button>
-        ) : state === "installed" ? (
+        ) : state === "installed" || apkDownloaded ? (
           <Button className="w-full" onClick={openInstalledApp}>
             <Check className="h-4 w-4" />
             فتح التطبيق
@@ -199,10 +217,10 @@ export function InstallAppBanner() {
           </Button>
         )}
 
-        {android && state !== "waiting" && (
+        {android && state !== "waiting" && state !== "installed" && (
           <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
             <Download className="h-4 w-4" />
-            تنزيل التطبيق (أندرويد)
+            تنزيل التطبيق
           </Button>
         )}
 

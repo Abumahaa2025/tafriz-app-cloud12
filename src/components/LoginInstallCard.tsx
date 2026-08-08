@@ -14,9 +14,8 @@ import {
 } from "@/lib/install-app";
 
 /**
- * مسار تثبيت مستقيم على شاشة الدخول:
- * تثبيت الآن → جاري التثبيت → تم التثبيت → فتح التطبيق
- * مع تنزيل APK عندما يثبّت المتصفح اختصار ويب فقط.
+ * مسار تثبيت واضح على شاشة الدخول:
+ * تنزيل → تثبيت → جاري التثبيت → فتح التطبيق
  */
 export function LoginInstallCard() {
   const [visible] = React.useState(() => shouldOfferInstallUi() && !isRunningStandalone());
@@ -24,7 +23,7 @@ export function LoginInstallCard() {
     visible ? "manual" : "unavailable"
   );
   const [needHelp, setNeedHelp] = React.useState(false);
-  const [apkHint, setApkHint] = React.useState<string | null>(null);
+  const [apkDownloaded, setApkDownloaded] = React.useState(false);
   const installRef = React.useRef<null | (() => Promise<string>)>(null);
   const android = React.useMemo(() => isAndroidDevice(), []);
   const preferApk = React.useMemo(() => prefersAndroidApkInstall(), []);
@@ -42,9 +41,8 @@ export function LoginInstallCard() {
   if (!visible || state === "unavailable") return null;
 
   function downloadAndroidApk() {
-    setApkHint(
-      "بدأ التنزيل… افتح شريط التنزيلات أو مجلد Downloads ثم اضغط Tafriz.apk وثبّته. إن طلب النظام إذن «مصادر غير معروفة» فعّله لهذا المتصفح."
-    );
+    setApkDownloaded(true);
+    setNeedHelp(false);
     startAndroidApkDownload();
   }
 
@@ -63,35 +61,54 @@ export function LoginInstallCard() {
     if (state === "ready" || state === "waiting" || state === "installed") setNeedHelp(false);
   }, [state]);
 
-  const step = state === "installed" ? 3 : state === "waiting" ? 2 : 1;
+  // تنزيل(1) → تثبيت(2) → جاري التثبيت(3) → فتح(4)
+  const step =
+    state === "installed"
+      ? 4
+      : state === "waiting"
+        ? 3
+        : apkDownloaded || state === "ready"
+          ? 2
+          : 1;
+
   const showApk =
-    android && state !== "waiting" && (preferApk || state === "installed" || needHelp || state === "manual");
+    android && state !== "waiting" && state !== "installed";
 
   const title =
     state === "installed"
-      ? "تم التثبيت"
+      ? "تم التثبيت — افتح التطبيق"
       : state === "waiting"
         ? "جاري التثبيت…"
-        : "تثبيت التطبيق الآن";
+        : apkDownloaded && state !== "ready"
+          ? "ثبّت الملف ثم افتح التطبيق"
+          : state === "ready"
+            ? "تثبيت التطبيق الآن"
+            : preferApk
+              ? "نزّل التطبيق ثم ثبّته"
+              : "تثبيت التطبيق الآن";
 
   const subtitle =
     state === "installed"
-      ? "افتح أيقونة «الفرز» من الشاشة الرئيسية بدون شريط المتصفح. إن بقي كويب استخدم تنزيل تطبيق أندرويد."
+      ? "اضغط «فتح التطبيق» للدخول كتطبيق من الشاشة الرئيسية بدون شريط المتصفح."
       : state === "waiting"
-        ? "أكّد «إضافة» في نافذة النظام، ثم افتح الأيقونة من الشاشة الرئيسية كتطبيق."
-        : preferApk
-          ? "ثبّت من Chrome كتطبيق، أو نزّل تطبيق أندرويد إن بقي كصفحة ويب."
-          : "مسار واحد: تثبيت الآن ← جاري التثبيت ← تم التثبيت ← فتح التطبيق.";
+        ? "أكّد «إضافة» أو «تثبيت» في نافذة النظام — بعدها يظهر زر الفتح."
+        : apkDownloaded && state !== "ready"
+          ? "من شريط التنزيلات أو Downloads افتح Tafriz.apk وثبّته، ثم اضغط «فتح التطبيق» هنا."
+          : state === "ready"
+            ? "المسار: تثبيت الآن ← جاري التثبيت ← فتح التطبيق. أو نزّل ملف أندرويد إن لزم."
+            : "المسار: تنزيل ← تثبيت من التنزيلات ← فتح التطبيق. أو «تثبيت الآن» إن ظهرت نافذة النظام.";
 
   return (
     <Card className="border-primary/30 bg-primary/5 shadow-md">
       <CardContent className="flex flex-col gap-3 pt-5">
-        <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
-          <StepDot active={step >= 1} done={step > 1} label="تثبيت الآن" />
+        <div className="flex items-center justify-between gap-0.5 text-[9px] font-bold sm:text-[10px]">
+          <StepDot active={step >= 1} done={step > 1} label="تنزيل" />
           <span className="h-px flex-1 bg-primary/20" />
-          <StepDot active={step >= 2} done={step > 2} label="جاري التثبيت" />
+          <StepDot active={step >= 2} done={step > 2} label="تثبيت" />
           <span className="h-px flex-1 bg-primary/20" />
-          <StepDot active={step >= 3} done={step >= 3} label="فتح التطبيق" />
+          <StepDot active={step >= 3} done={step > 3} label="جاري التثبيت" />
+          <span className="h-px flex-1 bg-primary/20" />
+          <StepDot active={step >= 4} done={step >= 4} label="فتح التطبيق" />
         </div>
 
         <div className="flex items-start gap-2 text-right">
@@ -130,30 +147,54 @@ export function LoginInstallCard() {
             <Check className="h-4 w-4" />
             فتح التطبيق
           </Button>
+        ) : apkDownloaded && state !== "ready" ? (
+          <>
+            <Button className="w-full" onClick={() => openInstalledAppNavigation()}>
+              <Check className="h-4 w-4" />
+              فتحتُ الملف وثبّتُّه — فتح التطبيق
+            </Button>
+            <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
+              <Download className="h-4 w-4" />
+              إعادة تنزيل التطبيق
+            </Button>
+            {state === "manual" && (
+              <Button type="button" variant="outline" className="w-full" onClick={() => void onInstall()}>
+                تثبيت الآن من المتصفح
+              </Button>
+            )}
+          </>
         ) : (
-          <Button className="w-full" onClick={() => void onInstall()}>
-            <Download className="h-4 w-4" />
-            تثبيت الآن
-          </Button>
-        )}
-
-        {showApk && (
-          <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
-            <Download className="h-4 w-4" />
-            تنزيل التطبيق (أندرويد)
-          </Button>
-        )}
-
-        {apkHint && (
-          <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] font-bold leading-relaxed text-amber-900 dark:text-amber-100">
-            {apkHint}
-          </p>
+          <>
+            {/* إن وُجد موجّه النظام: تثبيت أولًا؛ وإلا على أندرويد ابدأ بالتنزيل */}
+            {state === "ready" || !android ? (
+              <Button className="w-full" onClick={() => void onInstall()}>
+                <Download className="h-4 w-4" />
+                تثبيت الآن
+              </Button>
+            ) : (
+              <Button className="w-full" onClick={downloadAndroidApk}>
+                <Download className="h-4 w-4" />
+                تنزيل التطبيق
+              </Button>
+            )}
+            {showApk && state === "ready" && (
+              <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
+                <Download className="h-4 w-4" />
+                تنزيل التطبيق (أندرويد)
+              </Button>
+            )}
+            {showApk && state !== "ready" && android && (
+              <Button type="button" variant="outline" className="w-full" onClick={() => void onInstall()}>
+                تثبيت الآن من المتصفح
+              </Button>
+            )}
+          </>
         )}
 
         {needHelp && state !== "waiting" && state !== "installed" && (
           <p className="rounded-xl bg-secondary/60 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-            من Chrome: ⋮ → «تثبيت التطبيق». أيقونة بشارة Chrome = اختصار ويب. للتطبيق الحقيقي استخدم
-            «تنزيل التطبيق (أندرويد)» ثم ثبّت الملف من التنزيلات.
+            المسار الكامل: تنزيل التطبيق ← افتح Tafriz.apk من التنزيلات وثبّته ← ارجع واضغط «فتح
+            التطبيق». من Chrome يمكن أيضًا: ⋮ → تثبيت التطبيق.
           </p>
         )}
 
@@ -182,7 +223,7 @@ function StepDot({
 }) {
   return (
     <span
-      className={`rounded-full px-2 py-1 ${
+      className={`shrink-0 rounded-full px-1.5 py-1 sm:px-2 ${
         done || active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
       }`}
     >
