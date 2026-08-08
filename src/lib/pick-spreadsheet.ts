@@ -3,40 +3,38 @@
  *
  * لماذا تظهر الكاميرا والصور؟
  * ---------------------------
- * متصفح أندرويد يحوّل accept إلى Intent نظامي:
- * - بدون accept أو قبول الكل → Intent عام → قائمة (كاميرا / صور / ملفات)
- * - accept بالامتدادات فقط (.xlsx) → أجهزة سامسونج كثيرًا تفشل بربطها بـ MIME
- *   للمستندات فترجع لنفس Intent العام → تظهر الكاميرا أولًا
- * - accept فيه أنواع صور أو خاصية capture → يفتح المعرض/الكاميرا عمدًا
+ * أندرويد يبني Intent من قيمة accept:
+ * - قبول الكل / فارغ → قائمة عامة فيها كاميرا وصور
+ * - امتدادات فقط (.xlsx) على سامسونج → غالبًا تُتجاهل → نفس القائمة العامة
+ * - قائمة MIME طويلة → بعض متصفحات سامسونج تتجاهلها وترجع لقائمة عامة
+ * - image أو capture → كاميرا/معرض عمدًا
  *
- * الحل: MIME مستندات صريحة فقط (Excel/CSV) بدون صور وبدون قبول الكل،
- * مع تفعيل input بنقرة أصلية (label) لا بـ click برمجي هش.
+ * الحل العملي:
+ * - نوع مستند واحد أساسي (xlsx) + csv فقط على الجوال
+ * - لمسة أصلية عبر label
+ * - توجيه واضح: اختر «ملفاتي» وليس الكاميرا (سامسونج قد يعرض قائمة اختيار)
  */
 
 const SPREADSHEET_EXT = /\.(xlsx|xls|xlsb|csv|ods)$/i;
 
-/** MIME مستندات فقط — هذا ما يمنع Intent الكاميرا على أندرويد */
-export const SPREADSHEET_ACCEPT_DOCUMENTS =
+/** سطح المكتب: تصفية أوضح */
+export const SPREADSHEET_ACCEPT_DESKTOP =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet," +
   "application/vnd.ms-excel," +
-  "application/vnd.ms-excel.sheet.binary.macroEnabled.12," +
   "application/vnd.oasis.opendocument.spreadsheet," +
   "text/csv," +
-  "text/comma-separated-values," +
-  "application/csv";
-
-/** سطح المكتب: MIME + امتدادات للتصفية في حوار الملفات */
-export const SPREADSHEET_ACCEPT_DESKTOP =
-  SPREADSHEET_ACCEPT_DOCUMENTS + ",.xlsx,.xls,.xlsb,.csv,.ods";
+  ".xlsx,.xls,.xlsb,.csv,.ods";
 
 /**
- * الجوال/سامسونج: MIME مستندات فقط (بدون امتدادات وحدها وبدون قبول الكل).
- * Intent الناتج = مستندات/ملفات وليس كاميرا/صور.
+ * الجوال: نوعان فقط — يفضّل DocumentsUI على كروم ويمنع Intent الصور.
+ * لا نستخدم قبول الكل ولا قوائم MIME الطويلة على سامسونج.
  */
-export const SPREADSHEET_ACCEPT_MOBILE = SPREADSHEET_ACCEPT_DOCUMENTS;
+export const SPREADSHEET_ACCEPT_MOBILE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
 
 /** توافق خلفي */
 export const SPREADSHEET_ACCEPT = SPREADSHEET_ACCEPT_DESKTOP;
+export const SPREADSHEET_ACCEPT_DOCUMENTS = SPREADSHEET_ACCEPT_MOBILE;
 
 const PICKER_INPUT_ID = "tafriz-spreadsheet-file-picker";
 
@@ -44,6 +42,12 @@ export function isMobileFilePicker(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
   return /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+}
+
+export function isSamsungFilePicker(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /SamsungBrowser/i.test(ua) || (/Android/i.test(ua) && /Samsung|SM-/i.test(ua));
 }
 
 export function spreadsheetAcceptForDevice(): string {
@@ -91,10 +95,6 @@ type PickResolver = (result: SpreadsheetPickResult) => void;
 let activeResolver: PickResolver | null = null;
 let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * يفتح منتقي مستندات Excel/CSV.
- * يُفضّل استدعاءه من onClick مباشرة؛ لمسارات الواجهة استخدم FileDropCard (label).
- */
 export function pickSpreadsheetFile(): Promise<File | null> {
   return pickSpreadsheetDetailed().then((r) => (r.status === "picked" ? r.file : null));
 }
@@ -116,7 +116,6 @@ export function pickSpreadsheetDetailed(): Promise<SpreadsheetPickResult> {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
                 "application/vnd.ms-excel": [".xls", ".xlsb"],
                 "text/csv": [".csv"],
-                "application/vnd.oasis.opendocument.spreadsheet": [".ods"],
               },
             },
           ],

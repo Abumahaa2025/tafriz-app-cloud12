@@ -37,6 +37,14 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
+  // لا تتدخل في تنزيل APK — وإلا قد يختفي شريط التنزيل على سامسونج/كروم
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith("/downloads/") || url.pathname.endsWith(".apk"))
+  ) {
+    return;
+  }
+
   if (event.request.method === "POST" && url.pathname === "/import") {
     event.respondWith(
       (async () => {

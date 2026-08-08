@@ -6,11 +6,11 @@ import {
   detectInstallManualKind,
   InstallState,
   isRunningStandalone,
-  ANDROID_APK_HREF,
   isAndroidDevice,
   openInstalledAppNavigation,
   rememberPromptDismissed,
   shouldOfferInstallUi,
+  startAndroidApkDownload,
   watchInstallAvailability,
 } from "@/lib/install-app";
 
@@ -30,6 +30,7 @@ export function InstallAppBanner() {
   const [showSteps, setShowSteps] = React.useState(false);
   const [forceHelp, setForceHelp] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const [apkHint, setApkHint] = React.useState<string | null>(null);
   const installRef = React.useRef<null | (() => Promise<string>)>(null);
   const manualKind = React.useMemo(() => detectInstallManualKind(), []);
   const android = React.useMemo(() => isAndroidDevice(), []);
@@ -113,13 +114,10 @@ export function InstallAppBanner() {
   }
 
   function downloadAndroidApk() {
-    const a = document.createElement("a");
-    a.href = ANDROID_APK_HREF;
-    a.download = "Tafriz.apk";
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    setApkHint(
+      "بدأ التنزيل… من شريط التنزيلات أو Downloads افتح Tafriz.apk وثبّته. فعّل التثبيت من هذا المتصفح إن طلب النظام."
+    );
+    startAndroidApkDownload();
   }
 
   async function onInstallClick() {
@@ -206,6 +204,12 @@ export function InstallAppBanner() {
             <Download className="h-4 w-4" />
             تنزيل التطبيق (أندرويد)
           </Button>
+        )}
+
+        {apkHint && (
+          <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] font-bold leading-relaxed text-amber-900 dark:text-amber-100">
+            {apkHint}
+          </p>
         )}
 
         {showSteps && state !== "ready" && state !== "waiting" && state !== "installed" && (

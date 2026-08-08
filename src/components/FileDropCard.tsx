@@ -1,8 +1,10 @@
 import * as React from "react";
-import { FileSpreadsheet, X } from "lucide-react";
+import { FileSpreadsheet, FolderOpen, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
+  isMobileFilePicker,
+  isSamsungFilePicker,
   resultFromFileList,
   spreadsheetAcceptForDevice,
 } from "@/lib/pick-spreadsheet";
@@ -18,11 +20,9 @@ interface FileDropCardProps {
 }
 
 /**
- * استيراد Excel (فرز داتا/إحالة + تشيك):
- *
- * على سامسونج/أندرويد: input فوق الزر داخل <label> بحيث لمسة المستخدم
- * تفعّل منتقي المستندات مباشرة (MIME Excel/CSV) — بدون click() برمجي
- * وبدون accept امتدادات وحده الذي يفتح الكاميرا/الصور.
+ * استيراد Excel (فرز داتا/إحالة + تشيك).
+ * على الجوال: زر «من المستندات» يفعّل input بـ MIME مستند فقط.
+ * على سامسونج: نوجّه المستخدم لاختيار «ملفاتي» إن ظهرت قائمة النظام.
  */
 export function FileDropCard({
   label,
@@ -35,15 +35,20 @@ export function FileDropCard({
   const inputId = React.useId();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [pickError, setPickError] = React.useState<string | null>(null);
+  const mobile = isMobileFilePicker();
+  const samsung = isSamsungFilePicker();
   const accept = spreadsheetAcceptForDevice();
-  const defaultHint =
-    "يفتح مستندات الجهاز مباشرة (الملفات، التنزيلات، Drive) — .xlsx / .xls / .csv";
+  const defaultHint = mobile
+    ? samsung
+      ? "اضغط «من المستندات»، ثم اختر «ملفاتي / My Files» أو Downloads — لا تختار الكاميرا أو المعرض"
+      : "يفتح مستندات الجهاز (الملفات / التنزيلات / Drive) — ملف Excel أو CSV"
+    : "اختر ملف .xlsx أو .xls أو .csv";
 
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const result = resultFromFileList(e.target.files);
     e.target.value = "";
     if (result.status === "rejected") {
-      setPickError("هذا ليس ملف Excel. اختر ملفًا من المستندات ينتهي بـ .xlsx أو .xls أو .csv");
+      setPickError("هذا ملف غير مدعوم. من المستندات اختر Excel (.xlsx) أو CSV — وليس صورة من الكاميرا");
       return;
     }
     if (result.status === "picked") {
@@ -52,44 +57,57 @@ export function FileDropCard({
     }
   }
 
-  function prepareInput() {
+  function prepareInput(e: React.MouseEvent) {
     setPickError(null);
     const el = inputRef.current;
     if (!el) return;
     el.accept = accept;
     el.setAttribute("accept", accept);
     el.removeAttribute("capture");
+    // تأكيد قبل الفتح على الجوال: بعض أجهزة سامسونج تعرض قائمة؛ المستخدم يعرف يختار الملفات
+    if (mobile && samsung) {
+      // لا preventDefault — نريد تفعيل label/input الأصلي
+      void e;
+    }
   }
 
+  const fileInput = (
+    <input
+      id={inputId}
+      ref={inputRef}
+      type="file"
+      accept={accept}
+      onChange={handleInputChange}
+      className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+      tabIndex={-1}
+    />
+  );
+
   return (
-    <div>
+    <div className="flex flex-col gap-2">
+      {fileInput}
+
       {!file ? (
-        <label
-          htmlFor={inputId}
-          onClick={prepareInput}
-          className={cn(
-            "relative flex w-full cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted/40 py-8 text-muted-foreground transition-colors hover:border-primary hover:bg-secondary/40"
+        <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/40 px-4 py-6 text-muted-foreground">
+          <FileSpreadsheet className="h-7 w-7 text-primary" />
+          <span className="text-sm font-bold text-foreground">{label}</span>
+          <span className="text-center text-[11px] leading-4">{hint ?? defaultHint}</span>
+          <label
+            htmlFor={inputId}
+            onClick={prepareInput}
+            className={cn(
+              "mt-1 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
+            )}
+          >
+            <FolderOpen className="h-4 w-4" />
+            من المستندات / الملفات
+          </label>
+          {samsung && (
+            <p className="text-center text-[10px] font-bold leading-4 text-amber-800 dark:text-amber-200">
+              إن ظهرت قائمة: اختر «ملفاتي» أو Documents — تجاهل الكاميرا والصور
+            </p>
           )}
-        >
-          {/*
-            input يغطي كامل منطقة اللمس — أندرويد يفتح Intent المستندات
-            من اللمسة الأصلية وليس من button.click() البرمجي.
-          */}
-          <input
-            id={inputId}
-            ref={inputRef}
-            type="file"
-            accept={accept}
-            onChange={handleInputChange}
-            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-            // لا تستخدم capture أبدًا هنا — يفرض الكاميرا
-          />
-          <FileSpreadsheet className="pointer-events-none relative z-0 h-7 w-7 text-primary" />
-          <span className="pointer-events-none relative z-0 text-sm font-bold">{label}</span>
-          <span className="pointer-events-none relative z-0 px-4 text-center text-[11px] leading-4">
-            {hint ?? defaultHint}
-          </span>
-        </label>
+        </div>
       ) : (
         <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-secondary/40 px-4 py-3">
           <button
@@ -100,41 +118,33 @@ export function FileDropCard({
           >
             <X className="h-4 w-4" />
           </button>
+          <div className="flex min-w-0 flex-1 flex-col items-end gap-0.5 text-right">
+            <span className="w-full truncate text-sm font-bold">{file.name}</span>
+            <label
+              htmlFor={inputId}
+              onClick={prepareInput}
+              className="cursor-pointer text-xs font-bold text-primary"
+            >
+              استبدال من المستندات
+            </label>
+          </div>
           <label
             htmlFor={inputId}
             onClick={prepareInput}
-            className="relative flex min-w-0 flex-1 cursor-pointer flex-col items-end gap-0.5 text-right"
-          >
-            <input
-              id={inputId}
-              ref={inputRef}
-              type="file"
-              accept={accept}
-              onChange={handleInputChange}
-              className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-            />
-            <span className="pointer-events-none w-full truncate text-sm font-bold">{file.name}</span>
-            <span className="pointer-events-none text-xs text-muted-foreground">
-              اضغط لاختيار ملف Excel آخر من المستندات
-            </span>
-          </label>
-          <label
-            htmlFor={inputId}
-            onClick={prepareInput}
-            className="relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-background"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-background"
             aria-label="اختيار ملف من المستندات"
           >
-            <FileSpreadsheet className="pointer-events-none h-5 w-5 text-primary" />
+            <FolderOpen className="h-5 w-5 text-primary" />
           </label>
         </div>
       )}
 
       {pickError && (
-        <p className="mt-1 text-center text-[11px] text-amber-700 dark:text-amber-300">{pickError}</p>
+        <p className="text-center text-[11px] text-amber-700 dark:text-amber-300">{pickError}</p>
       )}
 
       {progress !== null && (
-        <div className="mt-2 flex items-center gap-3">
+        <div className="flex items-center gap-3">
           <span className="w-12 shrink-0 text-xs text-muted-foreground">
             {progress < 100 ? "يرفع..." : "تم"}
           </span>

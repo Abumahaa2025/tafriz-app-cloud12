@@ -1,8 +1,9 @@
 import * as React from "react";
-import { Download, Upload, MessageCircle } from "lucide-react";
+import { Download, FolderOpen, MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { nativeShareText } from "@/lib/native-share";
 import {
+  isSamsungFilePicker,
   resultFromFileList,
   spreadsheetAcceptForDevice,
 } from "@/lib/pick-spreadsheet";
@@ -28,10 +29,11 @@ export function ImportExportBar({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [status, setStatus] = React.useState<string | null>(null);
   const accept = spreadsheetAcceptForDevice();
+  const samsung = isSamsungFilePicker();
 
   function flashStatus(msg: string) {
     setStatus(msg);
-    setTimeout(() => setStatus(null), 2500);
+    setTimeout(() => setStatus(null), 2800);
   }
 
   function prepareInput() {
@@ -46,7 +48,7 @@ export function ImportExportBar({
     const result = resultFromFileList(e.target.files);
     e.target.value = "";
     if (result.status === "rejected") {
-      flashStatus("اختر ملف Excel أو CSV من المستندات — وليس الكاميرا أو الصور");
+      flashStatus("اختر Excel/CSV من المستندات — وليس الكاميرا أو الصور");
       return;
     }
     if (result.status === "picked") onImport(result.file);
@@ -94,31 +96,34 @@ export function ImportExportBar({
 
   return (
     <div className="flex flex-col gap-1">
+      <input
+        id={inputId}
+        ref={inputRef}
+        type="file"
+        accept={accept}
+        className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+        tabIndex={-1}
+        onChange={handleInputChange}
+      />
       <div className="flex gap-2">
         <label
           htmlFor={inputId}
           onClick={prepareInput}
-          className={cn(
-            buttonVariants({ variant: "secondary" }),
-            "relative flex-1 cursor-pointer overflow-hidden"
-          )}
+          className={cn(buttonVariants({ variant: "secondary" }), "flex-1 cursor-pointer")}
         >
-          <input
-            id={inputId}
-            ref={inputRef}
-            type="file"
-            accept={accept}
-            onChange={handleInputChange}
-            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-          />
-          <Upload className="pointer-events-none h-4 w-4" />
-          <span className="pointer-events-none">استيراد</span>
+          <FolderOpen className="h-4 w-4" />
+          من المستندات
         </label>
         <Button variant="secondary" className="flex-1" onClick={() => void handleExport()}>
           <Download className="h-4 w-4" />
           تصدير
         </Button>
       </div>
+      {samsung && (
+        <p className="text-center text-[10px] font-bold text-amber-800 dark:text-amber-200">
+          عند القائمة اختر «ملفاتي» — لا تختار الكاميرا أو المعرض
+        </p>
+      )}
       <Button
         className="w-full bg-[#25D366] text-white hover:bg-[#25D366]/90"
         onClick={handleOpenWhatsApp}

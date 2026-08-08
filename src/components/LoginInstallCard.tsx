@@ -3,13 +3,13 @@ import { Download, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  ANDROID_APK_HREF,
   InstallState,
   isAndroidDevice,
   isRunningStandalone,
   openInstalledAppNavigation,
   prefersAndroidApkInstall,
   shouldOfferInstallUi,
+  startAndroidApkDownload,
   watchInstallAvailability,
 } from "@/lib/install-app";
 
@@ -24,6 +24,7 @@ export function LoginInstallCard() {
     visible ? "manual" : "unavailable"
   );
   const [needHelp, setNeedHelp] = React.useState(false);
+  const [apkHint, setApkHint] = React.useState<string | null>(null);
   const installRef = React.useRef<null | (() => Promise<string>)>(null);
   const android = React.useMemo(() => isAndroidDevice(), []);
   const preferApk = React.useMemo(() => prefersAndroidApkInstall(), []);
@@ -41,13 +42,10 @@ export function LoginInstallCard() {
   if (!visible || state === "unavailable") return null;
 
   function downloadAndroidApk() {
-    const a = document.createElement("a");
-    a.href = ANDROID_APK_HREF;
-    a.download = "Tafriz.apk";
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    setApkHint(
+      "بدأ التنزيل… افتح شريط التنزيلات أو مجلد Downloads ثم اضغط Tafriz.apk وثبّته. إن طلب النظام إذن «مصادر غير معروفة» فعّله لهذا المتصفح."
+    );
+    startAndroidApkDownload();
   }
 
   async function onInstall() {
@@ -144,6 +142,12 @@ export function LoginInstallCard() {
             <Download className="h-4 w-4" />
             تنزيل التطبيق (أندرويد)
           </Button>
+        )}
+
+        {apkHint && (
+          <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] font-bold leading-relaxed text-amber-900 dark:text-amber-100">
+            {apkHint}
+          </p>
         )}
 
         {needHelp && state !== "waiting" && state !== "installed" && (
