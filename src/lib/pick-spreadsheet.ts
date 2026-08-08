@@ -29,6 +29,14 @@ export const SPREADSHEET_ACCEPT_DESKTOP =
  * الجوال: نوعان فقط — يفضّل DocumentsUI على كروم ويمنع Intent الصور.
  * لا نستخدم قبول الكل ولا قوائم MIME الطويلة على سامسونج.
  */
+/**
+ * جالاكسي/سامسونج: نوع مستند واحد فقط.
+ * قائمة MIME المتعددة تجعل One UI يعرض «كاميرا / معرض / مفاتي» معًا.
+ * هواوي غالبًا يفتح مدير الملفات مباشرة لنفس الكود — فرق نظام لا فرق أمني.
+ */
+export const SPREADSHEET_ACCEPT_SAMSUNG =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export const SPREADSHEET_ACCEPT_MOBILE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
 
@@ -51,7 +59,9 @@ export function isSamsungFilePicker(): boolean {
 }
 
 export function spreadsheetAcceptForDevice(): string {
-  return isMobileFilePicker() ? SPREADSHEET_ACCEPT_MOBILE : SPREADSHEET_ACCEPT_DESKTOP;
+  if (!isMobileFilePicker()) return SPREADSHEET_ACCEPT_DESKTOP;
+  if (isSamsungFilePicker()) return SPREADSHEET_ACCEPT_SAMSUNG;
+  return SPREADSHEET_ACCEPT_MOBILE;
 }
 
 export function isSpreadsheetFile(file: File): boolean {

@@ -21,8 +21,10 @@ interface FileDropCardProps {
 
 /**
  * استيراد Excel (فرز داتا/إحالة + تشيك).
- * على الجوال: زر «من المستندات» يفعّل input بـ MIME مستند فقط.
- * على سامسونج: نوجّه المستخدم لاختيار «ملفاتي» إن ظهرت قائمة النظام.
+ *
+ * هواوي غالبًا يفتح الملفات مباشرة.
+ * جالاكسي/One UI كثيرًا يعرض قائمة فيها كاميرا — هذا سلوك سامسونج وليس بسبب
+ * ترويسات الأمان. نعرض شرحًا قبل الفتح ونستخدم MIME مستند واحد على سامسونج.
  */
 export function FileDropCard({
   label,
@@ -35,20 +37,30 @@ export function FileDropCard({
   const inputId = React.useId();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [pickError, setPickError] = React.useState<string | null>(null);
+  const [showGalaxyGuide, setShowGalaxyGuide] = React.useState(false);
   const mobile = isMobileFilePicker();
   const samsung = isSamsungFilePicker();
   const accept = spreadsheetAcceptForDevice();
   const defaultHint = mobile
     ? samsung
-      ? "اضغط «من المستندات»، ثم اختر «ملفاتي / My Files» أو Downloads — لا تختار الكاميرا أو المعرض"
+      ? "على جالاكسي قد تظهر قائمة النظام. اختر «ملفاتي» فقط — لا الكاميرا ولا المعرض"
       : "يفتح مستندات الجهاز (الملفات / التنزيلات / Drive) — ملف Excel أو CSV"
     : "اختر ملف .xlsx أو .xls أو .csv";
+
+  function syncAccept() {
+    const el = inputRef.current;
+    if (!el) return;
+    el.accept = accept;
+    el.setAttribute("accept", accept);
+    el.removeAttribute("capture");
+  }
 
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const result = resultFromFileList(e.target.files);
     e.target.value = "";
+    setShowGalaxyGuide(false);
     if (result.status === "rejected") {
-      setPickError("هذا ملف غير مدعوم. من المستندات اختر Excel (.xlsx) أو CSV — وليس صورة من الكاميرا");
+      setPickError("هذا ملف غير مدعوم. من المستندات اختر Excel (.xlsx) — وليس صورة من الكاميرا");
       return;
     }
     if (result.status === "picked") {
@@ -57,17 +69,13 @@ export function FileDropCard({
     }
   }
 
-  function prepareInput(e: React.MouseEvent) {
+  function onPickClick(e: React.MouseEvent) {
     setPickError(null);
-    const el = inputRef.current;
-    if (!el) return;
-    el.accept = accept;
-    el.setAttribute("accept", accept);
-    el.removeAttribute("capture");
-    // تأكيد قبل الفتح على الجوال: بعض أجهزة سامسونج تعرض قائمة؛ المستخدم يعرف يختار الملفات
-    if (mobile && samsung) {
-      // لا preventDefault — نريد تفعيل label/input الأصلي
-      void e;
+    syncAccept();
+    if (samsung) {
+      // امنع فتح القائمة فورًا — أولًا الشرح، ثم label يفتح المستندات
+      e.preventDefault();
+      setShowGalaxyGuide(true);
     }
   }
 
@@ -87,14 +95,49 @@ export function FileDropCard({
     <div className="flex flex-col gap-2">
       {fileInput}
 
+      {showGalaxyGuide && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-4 sm:items-center">
+          <div className="w-full max-w-md rounded-2xl bg-background p-4 text-right shadow-xl">
+            <p className="text-sm font-black text-foreground">جالاكسي: اختر الملفات لا الكاميرا</p>
+            <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+              على أجهزة سامسونج يظهر النظام قائمة فيها كاميرا وصور وملفات — هذا من نظام
+              الجوال وليس من إعدادات أمان التطبيق. اضغط الزر بالأسفل ثم اختر{" "}
+              <strong>ملفاتي / My Files / Downloads</strong> فقط.
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              <label
+                htmlFor={inputId}
+                onClick={() => {
+                  syncAccept();
+                  setShowGalaxyGuide(false);
+                }}
+                className={cn(
+                  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground"
+                )}
+              >
+                <FolderOpen className="h-4 w-4" />
+                فتح المستندات الآن
+              </label>
+              <button
+                type="button"
+                className="rounded-xl px-4 py-2 text-sm font-bold text-muted-foreground"
+                onClick={() => setShowGalaxyGuide(false)}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {!file ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border bg-muted/40 px-4 py-6 text-muted-foreground">
           <FileSpreadsheet className="h-7 w-7 text-primary" />
           <span className="text-sm font-bold text-foreground">{label}</span>
           <span className="text-center text-[11px] leading-4">{hint ?? defaultHint}</span>
           <label
-            htmlFor={inputId}
-            onClick={prepareInput}
+            htmlFor={samsung ? undefined : inputId}
+            onClick={onPickClick}
             className={cn(
               "mt-1 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
             )}
@@ -104,7 +147,7 @@ export function FileDropCard({
           </label>
           {samsung && (
             <p className="text-center text-[10px] font-bold leading-4 text-amber-800 dark:text-amber-200">
-              إن ظهرت قائمة: اختر «ملفاتي» أو Documents — تجاهل الكاميرا والصور
+              فرق عن هواوي: جالاكسي يعرض قائمة النظام — اختر «ملفاتي» دائمًا
             </p>
           )}
         </div>
@@ -120,22 +163,22 @@ export function FileDropCard({
           </button>
           <div className="flex min-w-0 flex-1 flex-col items-end gap-0.5 text-right">
             <span className="w-full truncate text-sm font-bold">{file.name}</span>
-            <label
-              htmlFor={inputId}
-              onClick={prepareInput}
+            <button
+              type="button"
+              onClick={onPickClick}
               className="cursor-pointer text-xs font-bold text-primary"
             >
               استبدال من المستندات
-            </label>
+            </button>
           </div>
-          <label
-            htmlFor={inputId}
-            onClick={prepareInput}
+          <button
+            type="button"
+            onClick={onPickClick}
             className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-background"
             aria-label="اختيار ملف من المستندات"
           >
             <FolderOpen className="h-5 w-5 text-primary" />
-          </label>
+          </button>
         </div>
       )}
 

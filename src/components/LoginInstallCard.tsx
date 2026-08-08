@@ -5,7 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   InstallState,
   isAndroidDevice,
+  isInAppBrowser,
   isRunningStandalone,
+  isSamsungDevice,
   openInstalledAppNavigation,
   prefersAndroidApkInstall,
   shouldOfferInstallUi,
@@ -28,6 +30,8 @@ export function LoginInstallCard() {
   const installRef = React.useRef<null | (() => Promise<string>)>(null);
   const android = React.useMemo(() => isAndroidDevice(), []);
   const preferApk = React.useMemo(() => prefersAndroidApkInstall(), []);
+  const galaxy = React.useMemo(() => isSamsungDevice(), []);
+  const inApp = React.useMemo(() => isInAppBrowser(), []);
 
   React.useEffect(() => {
     if (!visible) return;
@@ -41,11 +45,16 @@ export function LoginInstallCard() {
 
   if (!visible || state === "unavailable") return null;
 
-  function downloadAndroidApk() {
-    setApkHint(
-      "بدأ التنزيل… افتح شريط التنزيلات أو مجلد Downloads ثم اضغط Tafriz.apk وثبّته. إن طلب النظام إذن «مصادر غير معروفة» فعّله لهذا المتصفح."
-    );
-    startAndroidApkDownload();
+  async function downloadAndroidApk() {
+    if (inApp) {
+      setApkHint(
+        "جالاكسي/واتساب: افتح الصفحة في Chrome من القائمة ⋮ ثم أعد التنزيل. متصفح التطبيق الداخلي يمنع تثبيت APK."
+      );
+      return;
+    }
+    setApkHint(galaxy ? "جاري تجهيز التنزيل لجالاكسي…" : "جاري بدء التنزيل…");
+    const result = await startAndroidApkDownload();
+    setApkHint(result.message);
   }
 
   async function onInstall() {
@@ -138,7 +147,12 @@ export function LoginInstallCard() {
         )}
 
         {showApk && (
-          <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => void downloadAndroidApk()}
+          >
             <Download className="h-4 w-4" />
             تنزيل التطبيق (أندرويد)
           </Button>

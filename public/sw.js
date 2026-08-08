@@ -1,7 +1,9 @@
 // Service Worker لتطبيق الفرز.
+// version: 2026-08-08-galaxy-apk
 // - يتحكّم بطلبات نفس الأصل (مطلوب لتثبيت WebAPK كتطبيق لا كاختصار ويب).
 // - يمرّر الشبكة مباشرة بدون كاش عدواني حتى لا تتجمّد التحديثات.
 // - يدعم Web Share Target عبر /import.
+// - لا يتدخل في /apk/ و /downloads/ حتى يظهر تنزيل جالاكسي.
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -37,10 +39,12 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // لا تتدخل في تنزيل APK — وإلا قد يختفي شريط التنزيل على سامسونج/كروم
+  // لا تتدخل في تنزيل APK — وإلا قد يختفي شريط التنزيل على جالاكسي/سامسونج
   if (
     url.origin === self.location.origin &&
-    (url.pathname.startsWith("/downloads/") || url.pathname.endsWith(".apk"))
+    (url.pathname.startsWith("/downloads/") ||
+      url.pathname.startsWith("/apk/") ||
+      url.pathname.endsWith(".apk"))
   ) {
     return;
   }

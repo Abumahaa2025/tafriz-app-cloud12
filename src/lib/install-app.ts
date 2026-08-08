@@ -176,33 +176,112 @@ export function chromeIntentUrl(): string {
   return `intent://${host}${pathname}#Intent;scheme=https;package=com.android.chrome;end`;
 }
 
-/** حزمة أندرويد الحقيقية (APK) — احتياطي عندما يثبّت المتصفح اختصار ويب فقط. */
-export const ANDROID_APK_HREF = "/downloads/Tafriz.apk";
+/**
+ * مسار APK بدون تحويلات vercel الخاصة بـ /downloads/
+ * (WebView داخل واتساب/إنستغرام كانت تُحوَّل لصفحة HTML فلا يظهر تنزيل).
+ */
+export const ANDROID_APK_HREF = "/apk/Tafriz.apk";
+/** مسار قديم للتوافق */
+export const ANDROID_APK_HREF_LEGACY = "/downloads/Tafriz.apk";
 
 export function isAndroidDevice(): boolean {
   return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 }
 
-/** هل الجهاز يحتاج غالبًا مسار APK لأن WebAPK غير موثوق؟ */
-export function prefersAndroidApkInstall(): boolean {
-  // Samsung Internet كثيرًا يثبّت اختصار ويب فقط — نعرض تنزيل APK بوضوح
-  return (
-    isAndroidDevice() &&
-    (isHuaweiFamilyDevice() || isOtherAndroidBrowser() || isSamsungInternet())
+/** متصفح داخل تطبيق (واتساب/إنستغرام/…) — غالبًا يمنع تنزيل/تثبيت APK */
+export function isInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /; wv\)|FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|Twitter/i.test(
+    ua
   );
 }
 
+/** جهاز سامسونج/جالاكسي (حتى مع Chrome) */
+export function isSamsungDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /SamsungBrowser/i.test(ua) || (/Android/i.test(ua) && /\bSM-[A-Z0-9]+/i.test(ua));
+}
+
+/** هل الجهاز يحتاج غالبًا مسار APK لأن WebAPK غير موثوق؟ */
+export function prefersAndroidApkInstall(): boolean {
+  // هواوي + سامسونج/جالاكسي + متصفحات أندرويد الأخرى
+  return (
+    isAndroidDevice() &&
+    (isHuaweiFamilyDevice() ||
+      isOtherAndroidBrowser() ||
+      isSamsungInternet() ||
+      isSamsungDevice())
+  );
+}
+
+export type ApkDownloadResult = {
+  ok: boolean;
+  mode: "blob" | "navigate" | "blocked-inapp";
+  message: string;
+};
+
 /**
- * يبدأ تنزيل APK الحقيقي ويُظهر مسار التنزيل على أندرويد/سامسونج.
+ * يبدأ تنزيل APK الحقيقي ويُظهر مسار التنزيل على أندرويد/جالاكسي.
  *
- * مهم: لا نُحوّل SamsungBrowser بعيدًا عن هذا المسار في vercel.json —
- * التحويل السابق كان يرجع HTML بدل ملف APK فيختفي التنزيل ولا يُثبَّت شيء.
+ * لماذا يعمل على هواوي ويفشل على جالاكسي أحيانًا؟
+ * - ليس بسبب الترويسات الأمنية.
+ * - فرق المتصفح/النظام: WebView واتساب، Samsung Internet، إذن «تثبيت تطبيقات غير معروفة».
+ * - مسار /apk/ يتجنّب تحويلات /downloads/ القديمة.
  */
-export function startAndroidApkDownload(): void {
-  if (typeof window === "undefined") return;
+export async function startAndroidApkDownload(): Promise<ApkDownloadResult> {
+  if (typeof window === "undefined") {
+    return { ok: false, mode: "navigate", message: "تعذّر بدء التنزيل." };
+  }
+
+  if (isInAppBrowser()) {
+    return {
+      ok: false,
+      mode: "blocked-inapp",
+      message:
+        "أنت داخل متصفح واتساب/تطبيق آخر. اضغط ⋮ → «فتح في Chrome» أو Samsung Internet، ثم أعد «تنزيل التطبيق».",
+    };
+  }
+
   const url = `${ANDROID_APK_HREF}?dl=${Date.now()}`;
-  // تنقل مباشر: يفعّل مدير التنزيلات على كروم/سامسونج مع Content-Disposition
-  window.location.assign(url);
+
+  try {
+    const res = await fetch(url, { cache: "no-store", credentials: "same-origin" });
+    if (!res.ok) throw new Error(`http_${res.status}`);
+    const buf = await res.arrayBuffer();
+    // HTML بالخطأ يكون صغيرًا ويبدأ بـ < — APK أكبر من ~200KB
+    const head = new Uint8Array(buf.slice(0, 16));
+    const looksHtml =
+      head[0] === 0x3c /* < */ || buf.byteLength < 200_000;
+    if (looksHtml) throw new Error("not_apk_payload");
+
+    const blob = new Blob([buf], { type: "application/vnd.android.package-archive" });
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = "Tafriz.apk";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+
+    return {
+      ok: true,
+      mode: "blob",
+      message:
+        "تم بدء التنزيل. من شريط التنزيلات أو مجلد Downloads افتح Tafriz.apk وثبّته. إن طلب النظام إذن التثبيت من هذا المتصفح ففعّله (شائع على جالاكسي).",
+    };
+  } catch {
+    window.location.assign(url);
+    return {
+      ok: true,
+      mode: "navigate",
+      message:
+        "جاري فتح ملف التنزيل… إن لم يظهر: Downloads → Tafriz.apk. على جالاكسي قد يلزم تفعيل «تثبيت تطبيقات غير معروفة» للمتصفح.",
+    };
+  }
 }
 
 export function wasPromptDismissedRecently(): boolean {
