@@ -185,7 +185,24 @@ export function isAndroidDevice(): boolean {
 
 /** هل الجهاز يحتاج غالبًا مسار APK لأن WebAPK غير موثوق؟ */
 export function prefersAndroidApkInstall(): boolean {
-  return isAndroidDevice() && (isHuaweiFamilyDevice() || isOtherAndroidBrowser());
+  // Samsung Internet كثيرًا يثبّت اختصار ويب فقط — نعرض تنزيل APK بوضوح
+  return (
+    isAndroidDevice() &&
+    (isHuaweiFamilyDevice() || isOtherAndroidBrowser() || isSamsungInternet())
+  );
+}
+
+/**
+ * يبدأ تنزيل APK الحقيقي ويُظهر مسار التنزيل على أندرويد/سامسونج.
+ *
+ * مهم: لا نُحوّل SamsungBrowser بعيدًا عن هذا المسار في vercel.json —
+ * التحويل السابق كان يرجع HTML بدل ملف APK فيختفي التنزيل ولا يُثبَّت شيء.
+ */
+export function startAndroidApkDownload(): void {
+  if (typeof window === "undefined") return;
+  const url = `${ANDROID_APK_HREF}?dl=${Date.now()}`;
+  // تنقل مباشر: يفعّل مدير التنزيلات على كروم/سامسونج مع Content-Disposition
+  window.location.assign(url);
 }
 
 export function wasPromptDismissedRecently(): boolean {
