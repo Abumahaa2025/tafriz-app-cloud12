@@ -1,10 +1,12 @@
 /**
- * منتقي جداول Excel/CSV لأندرويد وChrome.
+ * منتقي جداول Excel/CSV لأندرويد وChrome — خصوصًا سامسونج.
  *
- * على أندرويد/سامسونج:
- * - بدون accept → Intent عام يفتح «اختيار إجراء: كاميرا / صور»
- * - MIME عريض مثل application/* → نفس المشكلة أو أسوأ
- * - امتدادات فقط (.xlsx,.xls,…) → يفضّل مستندات/ملفات على أغلب الأجهزة
+ * دروس من الأجهزة:
+ * - بدون accept أو MIME عريض → Intent عام (كاميرا / صور)
+ * - إلغاء تلقائي عند `focus` بعد ~400ms → يكسر الاختيار على سامسونج
+ *   لأن صفحة الويب تستعيد التركيز والمنتقي ما زال مفتوحًا
+ * - input يُحذف من DOM أثناء الاختيار → يفشل الإرجاع على بعض WebView
+ * - أفضل مسار للجوال: امتدادات فقط + input ثابت + نقرة من إيماءة المستخدم
  */
 
 const SPREADSHEET_EXT = /\.(xlsx|xls|xlsb|csv|ods)$/i;
@@ -17,22 +19,20 @@ export const SPREADSHEET_ACCEPT_DESKTOP =
   ".xlsx,.xls,.xlsb,.csv,.ods";
 
 /**
- * الجوال: امتدادات فقط (بدون MIME).
- * هذا ما يدفع أندرويد لفتح «الملفات / المستندات» وليس الكاميرا.
+ * الجوال/سامسونج: امتدادات فقط (بدون MIME عريض وبدون قبول الكل).
+ * يدفع أندرويد نحو «الملفات / المستندات / التنزيلات» بدل الكاميرا.
  */
 export const SPREADSHEET_ACCEPT_MOBILE = ".xlsx,.xls,.xlsb,.csv,.ods";
 
 /** توافق خلفي — يُفضّل spreadsheetAcceptForDevice() */
 export const SPREADSHEET_ACCEPT = SPREADSHEET_ACCEPT_DESKTOP;
 
+const PICKER_INPUT_ID = "tafriz-spreadsheet-file-picker";
+
 export function isMobileFilePicker(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
-  if (/Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
-    return true;
-  }
-  if (/Android/i.test(ua)) return true;
-  return false;
+  return /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
 }
 
 export function spreadsheetAcceptForDevice(): string {
@@ -42,15 +42,27 @@ export function spreadsheetAcceptForDevice(): string {
 export function isSpreadsheetFile(file: File): boolean {
   if (SPREADSHEET_EXT.test(file.name)) return true;
   const t = (file.type || "").toLowerCase();
+  // أندرويد/Drive أحيانًا يرجّع اسمًا بلا امتداد أو MIME غريب — لا نرفض تلقائيًا
   if (!t) return true;
-  return (
+  if (
     t.includes("sheet") ||
     t.includes("excel") ||
     t.includes("csv") ||
+    t.includes("opendocument") ||
     t === "application/octet-stream" ||
     t === "text/plain" ||
-    t === "application/zip"
-  );
+    t === "application/zip" ||
+    t === "application/haansoftxlsx" ||
+    t === "application/haansoftxls"
+  ) {
+    return true;
+  }
+  // رفض صريح للصور/فيديو حتى لا يمرّ اختيار من المعرض بالخطأ
+  if (t.startsWith("image/") || t.startsWith("video/") || t.startsWith("audio/")) {
+    return false;
+  }
+  // ملف بلا امتداد معروف لكن ليس وسائط — اقبله ودع المحرّك يفشل برسالة واضحة إن لزم
+  return !file.name.includes(".") || SPREADSHEET_EXT.test(file.name);
 }
 
 type FilePickerWindow = Window & {
@@ -66,9 +78,14 @@ export type SpreadsheetPickResult =
   | { status: "cancel" }
   | { status: "rejected" };
 
+type PickResolver = (result: SpreadsheetPickResult) => void;
+
+let activeResolver: PickResolver | null = null;
+let safetyTimer: ReturnType<typeof setTimeout> | null = null;
+
 /**
  * يفتح منتقي مستندات Excel/CSV (بدون كاميرا/معرض قدر الإمكان).
- * يجب استدعاؤه مباشرة من onClick (إيماءة المستخدم).
+ * يجب استدعاؤه مباشرة من onClick (إيماءة المستخدم) — بدون await قبله.
  */
 export function pickSpreadsheetFile(): Promise<File | null> {
   return pickSpreadsheetDetailed().then((r) => (r.status === "picked" ? r.file : null));
@@ -115,50 +132,94 @@ export function pickSpreadsheetDetailed(): Promise<SpreadsheetPickResult> {
   });
 }
 
-function openDocumentInput(resolve: (result: SpreadsheetPickResult) => void) {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.multiple = false;
+/** نتيجة اختيار من input موجود في الواجهة (label/زر) */
+export function resultFromFileList(files: FileList | null | undefined): SpreadsheetPickResult {
+  const file = files?.[0] ?? null;
+  if (!file) return { status: "cancel" };
+  return isSpreadsheetFile(file) ? { status: "picked", file } : { status: "rejected" };
+}
 
-  // امتدادات على الجوال — بدون MIME عريض وبدون ترك الحقل فارغًا (يفتح الكاميرا على سامسونج)
+function clearSafetyTimer() {
+  if (safetyTimer != null) {
+    clearTimeout(safetyTimer);
+    safetyTimer = null;
+  }
+}
+
+function settle(result: SpreadsheetPickResult) {
+  const resolver = activeResolver;
+  activeResolver = null;
+  clearSafetyTimer();
+  if (resolver) resolver(result);
+}
+
+function ensurePickerInput(): HTMLInputElement {
+  const existing = document.getElementById(PICKER_INPUT_ID) as HTMLInputElement | null;
+  if (existing) {
+    configurePickerInput(existing);
+    return existing;
+  }
+
+  const input = document.createElement("input");
+  input.id = PICKER_INPUT_ID;
+  input.type = "file";
+  // لا تُخفَ بـ display:none — بعض متصفحات أندرويد تتجاهل .click() عليها
+  input.style.cssText =
+    "position:fixed;left:0;top:0;width:0.1px;height:0.1px;opacity:0;overflow:hidden;z-index:-1;";
+  configurePickerInput(input);
+  document.body.appendChild(input);
+  return input;
+}
+
+function configurePickerInput(input: HTMLInputElement) {
+  input.multiple = false;
   const accept = spreadsheetAcceptForDevice();
   input.setAttribute("accept", accept);
   input.accept = accept;
   input.removeAttribute("capture");
+  // تلميح لبعض المتصفحات أن المطلوب مستند وليس وسائط
+  input.setAttribute("data-tafriz-picker", "spreadsheet");
+}
 
-  let settled = false;
-  const finish = (result: SpreadsheetPickResult) => {
-    if (settled) return;
-    settled = true;
-    window.removeEventListener("focus", onFocusCheck);
-    try {
-      input.remove();
-    } catch {
-      /* ignore */
+function openDocumentInput(resolve: PickResolver) {
+  // إن كان اختيار سابق معلّقًا، ألغِه بهدوء قبل فتح منتقي جديد
+  if (activeResolver) {
+    settle({ status: "cancel" });
+  }
+  activeResolver = resolve;
+
+  const input = ensurePickerInput();
+  // إعادة التعيين تسمح باختيار نفس الملف مرة أخرى
+  try {
+    input.value = "";
+  } catch {
+    /* ignore */
+  }
+
+  const onChange = () => {
+    input.removeEventListener("change", onChange);
+    input.removeEventListener("cancel", onCancel);
+    settle(resultFromFileList(input.files));
+  };
+  const onCancel = () => {
+    input.removeEventListener("change", onChange);
+    input.removeEventListener("cancel", onCancel);
+    settle({ status: "cancel" });
+  };
+
+  input.addEventListener("change", onChange);
+  input.addEventListener("cancel", onCancel);
+
+  // مهلة أمان طويلة فقط — لا نُلغي عند focus (يكسر سامسونج)
+  clearSafetyTimer();
+  safetyTimer = setTimeout(() => {
+    if (activeResolver === resolve) {
+      input.removeEventListener("change", onChange);
+      input.removeEventListener("cancel", onCancel);
+      settle({ status: "cancel" });
     }
-    resolve(result);
-  };
+  }, 5 * 60 * 1000);
 
-  input.onchange = () => {
-    const file = input.files?.[0] ?? null;
-    if (!file) {
-      finish({ status: "cancel" });
-      return;
-    }
-    finish(isSpreadsheetFile(file) ? { status: "picked", file } : { status: "rejected" });
-  };
-
-  input.addEventListener("cancel", () => finish({ status: "cancel" }), { once: true });
-
-  const onFocusCheck = () => {
-    window.setTimeout(() => {
-      if (!settled && !input.files?.length) finish({ status: "cancel" });
-    }, 400);
-  };
-  window.addEventListener("focus", onFocusCheck, { once: true });
-
-  input.style.cssText =
-    "position:fixed;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
-  document.body.appendChild(input);
+  // نقرة مباشرة ضمن إيماءة المستخدم
   input.click();
 }
