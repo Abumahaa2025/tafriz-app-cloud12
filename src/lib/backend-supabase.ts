@@ -311,10 +311,7 @@ export const supabaseBackend: Backend = {
 
   async changePassword(newPassword) {
     if (!isPasswordAcceptable(newPassword)) {
-      throw new BackendError(
-        "bad_password",
-        "كلمة المرور يجب أن تكون متوسطة على الأقل: 8 أحرف أو أكثر وتشمل حرفًا ورقمًا"
-      );
+      throw new BackendError("bad_password", "يرجى إدخال كلمة المرور");
     }
     const { error } = await requireClient().auth.updateUser({ password: newPassword });
     if (error) throw new BackendError("unknown", error.message);

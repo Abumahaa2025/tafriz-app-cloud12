@@ -81,12 +81,12 @@ export default function AccountPage({
             <p
               className={
                 "text-[11px] font-bold " +
-                (assessPasswordStrength(newPassword) === "weak"
-                  ? "text-destructive"
-                  : "text-primary")
+                (assessPasswordStrength(newPassword) === "strong"
+                  ? "text-primary"
+                  : "text-muted-foreground")
               }
             >
-              القوة: {passwordStrengthLabel(assessPasswordStrength(newPassword))}
+              القوة: {passwordStrengthLabel(assessPasswordStrength(newPassword))} — اختيارك
             </p>
           )}
           {status && <p className="text-xs font-bold text-primary">{status}</p>}

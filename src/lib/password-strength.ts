@@ -1,6 +1,6 @@
 /**
- * قوة كلمة المرور: ضعيف / متوسط / قوي
- * التطبيق يقبل المتوسط فأعلى عند التسجيل أو تغيير كلمة المرور.
+ * قوة كلمة المرور: ضعيف / متوسط / قوي (للتوضيح فقط).
+ * التطبيق يقبل أي كلمة مرور غير فارغة حسب اختيار المستخدم.
  */
 
 export type PasswordStrength = "weak" | "medium" | "strong";
@@ -26,13 +26,12 @@ export function assessPasswordStrength(password: string): PasswordStrength {
   return "weak";
 }
 
+/** أي كلمة مرور غير فارغة مقبولة — لا نفرض قوة معيّنة. */
 export function isPasswordAcceptable(password: string): boolean {
-  const s = assessPasswordStrength(password);
-  return s === "medium" || s === "strong";
+  return String(password ?? "").length > 0;
 }
 
-export const PASSWORD_RULE_HINT =
-  "كلمة المرور يجب أن تكون متوسطة على الأقل: 8 أحرف أو أكثر وتشمل حرفًا ورقمًا (ويُفضّل رمزًا)";
+export const PASSWORD_RULE_HINT = "أدخل كلمة المرور التي تريدها";
 
 export function passwordStrengthLabel(s: PasswordStrength): string {
   if (s === "strong") return "قوية";

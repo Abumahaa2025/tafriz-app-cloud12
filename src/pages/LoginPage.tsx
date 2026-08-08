@@ -336,15 +336,15 @@ export default function LoginPage() {
                 <p
                   className={
                     "text-[11px] font-bold " +
-                    (assessPasswordStrength(password) === "weak"
-                      ? "text-destructive"
+                    (assessPasswordStrength(password) === "strong"
+                      ? "text-primary"
                       : assessPasswordStrength(password) === "medium"
                         ? "text-amber-600"
-                        : "text-primary")
+                        : "text-muted-foreground")
                   }
                 >
                   قوة كلمة المرور: {passwordStrengthLabel(assessPasswordStrength(password))}
-                  {assessPasswordStrength(password) === "weak" ? ` — ${PASSWORD_RULE_HINT}` : ""}
+                  {" — اختيارك"}
                 </p>
               )}
 

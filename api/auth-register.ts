@@ -30,7 +30,7 @@ function authFailureMessage(cause: unknown): string {
     return "تم تجاوز الحد المسموح مؤقتًا. انتظر دقيقة ثم أعد المحاولة.";
   }
   if (text.includes("password")) {
-    return "كلمة المرور غير مقبولة. اختر كلمة أطول وأقوى.";
+    return "كلمة المرور غير مقبولة. جرّب كلمة أخرى.";
   }
   if (text.includes("invalid") && text.includes("email")) {
     return "البريد أو رقم الجوال غير صالح. تأكد من كتابته بشكل صحيح.";
@@ -133,24 +133,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return fail(res, 400, "invalid_identifier", normalized.message);
   }
 
-  // متوسط فأعلى: 8+ وتشمل حرفًا ورقمًا على الأقل — مع سقف طول ضد حمولات ضخمة
+  // كلمة المرور حسب رغبة المستخدم — نرفض الفراغ والطول المفرط فقط
   {
     const p = password;
+    if (!p) {
+      return fail(res, 400, "missing_password", "يرجى إدخال كلمة المرور.");
+    }
     if (p.length > MAX_PASSWORD_CHARS) {
       return fail(res, 400, "password_too_long", "كلمة المرور طويلة جدًا.");
-    }
-    const hasLetter = /[A-Za-z\u0600-\u06FF]/.test(p);
-    const hasDigit = /\d/.test(p);
-    const hasSpecial = /[^A-Za-z0-9\u0600-\u06FF]/.test(p);
-    const hasMixed = /[a-z]/.test(p) && /[A-Z]/.test(p);
-    const classes = [hasLetter, hasDigit, hasSpecial || hasMixed].filter(Boolean).length;
-    if (p.length < 8 || classes < 2) {
-      return fail(
-        res,
-        400,
-        "weak_password",
-        "كلمة المرور يجب أن تكون متوسطة على الأقل: 8 أحرف أو أكثر وتشمل حرفًا ورقمًا"
-      );
     }
   }
 
