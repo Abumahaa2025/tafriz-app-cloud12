@@ -9,9 +9,7 @@ import {
 import { cn } from "@/lib/utils";
 
 interface ImportExportBarProps {
-  /** Called with the picked file so the parent can route it into its own upload logic. */
   onImport: (file: File) => void;
-  /** Builds the text to export (e.g. matched plate numbers) when the user taps "تصدير". */
   buildExportText: () => string;
   exportFileName?: string;
 }
@@ -26,6 +24,7 @@ export function ImportExportBar({
   buildExportText,
   exportFileName = "نتائج-الفرز.txt",
 }: ImportExportBarProps) {
+  const inputId = React.useId();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [status, setStatus] = React.useState<string | null>(null);
   const accept = spreadsheetAcceptForDevice();
@@ -35,20 +34,19 @@ export function ImportExportBar({
     setTimeout(() => setStatus(null), 2500);
   }
 
-  function handleImportClick() {
+  function prepareInput() {
     const el = inputRef.current;
     if (!el) return;
     el.accept = accept;
     el.setAttribute("accept", accept);
     el.removeAttribute("capture");
-    el.click();
   }
 
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const result = resultFromFileList(e.target.files);
     e.target.value = "";
     if (result.status === "rejected") {
-      flashStatus("اختر ملف Excel أو CSV من الملفات — وليس الكاميرا");
+      flashStatus("اختر ملف Excel أو CSV من المستندات — وليس الكاميرا أو الصور");
       return;
     }
     if (result.status === "picked") onImport(result.file);
@@ -96,23 +94,26 @@ export function ImportExportBar({
 
   return (
     <div className="flex flex-col gap-1">
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={handleInputChange}
-      />
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleImportClick}
-          className={cn(buttonVariants({ variant: "secondary" }), "flex-1")}
+        <label
+          htmlFor={inputId}
+          onClick={prepareInput}
+          className={cn(
+            buttonVariants({ variant: "secondary" }),
+            "relative flex-1 cursor-pointer overflow-hidden"
+          )}
         >
-          <Upload className="h-4 w-4" />
-          استيراد
-        </button>
+          <input
+            id={inputId}
+            ref={inputRef}
+            type="file"
+            accept={accept}
+            onChange={handleInputChange}
+            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+          />
+          <Upload className="pointer-events-none h-4 w-4" />
+          <span className="pointer-events-none">استيراد</span>
+        </label>
         <Button variant="secondary" className="flex-1" onClick={() => void handleExport()}>
           <Download className="h-4 w-4" />
           تصدير

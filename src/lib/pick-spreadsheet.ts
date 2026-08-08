@@ -1,30 +1,41 @@
 /**
- * منتقي جداول Excel/CSV لأندرويد وChrome — خصوصًا سامسونج.
+ * منتقي جداول Excel/CSV — خصوصًا أندرويد/سامسونج.
  *
- * دروس من الأجهزة:
- * - بدون accept أو MIME عريض → Intent عام (كاميرا / صور)
- * - إلغاء تلقائي عند `focus` بعد ~400ms → يكسر الاختيار على سامسونج
- *   لأن صفحة الويب تستعيد التركيز والمنتقي ما زال مفتوحًا
- * - input يُحذف من DOM أثناء الاختيار → يفشل الإرجاع على بعض WebView
- * - أفضل مسار للجوال: امتدادات فقط + input ثابت + نقرة من إيماءة المستخدم
+ * لماذا تظهر الكاميرا والصور؟
+ * ---------------------------
+ * متصفح أندرويد يحوّل accept إلى Intent نظامي:
+ * - بدون accept أو قبول الكل → Intent عام → قائمة (كاميرا / صور / ملفات)
+ * - accept بالامتدادات فقط (.xlsx) → أجهزة سامسونج كثيرًا تفشل بربطها بـ MIME
+ *   للمستندات فترجع لنفس Intent العام → تظهر الكاميرا أولًا
+ * - accept فيه أنواع صور أو خاصية capture → يفتح المعرض/الكاميرا عمدًا
+ *
+ * الحل: MIME مستندات صريحة فقط (Excel/CSV) بدون صور وبدون قبول الكل،
+ * مع تفعيل input بنقرة أصلية (label) لا بـ click برمجي هش.
  */
 
 const SPREADSHEET_EXT = /\.(xlsx|xls|xlsb|csv|ods)$/i;
 
-/** سطح المكتب: MIME + امتدادات */
-export const SPREADSHEET_ACCEPT_DESKTOP =
+/** MIME مستندات فقط — هذا ما يمنع Intent الكاميرا على أندرويد */
+export const SPREADSHEET_ACCEPT_DOCUMENTS =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet," +
   "application/vnd.ms-excel," +
+  "application/vnd.ms-excel.sheet.binary.macroEnabled.12," +
+  "application/vnd.oasis.opendocument.spreadsheet," +
   "text/csv," +
-  ".xlsx,.xls,.xlsb,.csv,.ods";
+  "text/comma-separated-values," +
+  "application/csv";
+
+/** سطح المكتب: MIME + امتدادات للتصفية في حوار الملفات */
+export const SPREADSHEET_ACCEPT_DESKTOP =
+  SPREADSHEET_ACCEPT_DOCUMENTS + ",.xlsx,.xls,.xlsb,.csv,.ods";
 
 /**
- * الجوال/سامسونج: امتدادات فقط (بدون MIME عريض وبدون قبول الكل).
- * يدفع أندرويد نحو «الملفات / المستندات / التنزيلات» بدل الكاميرا.
+ * الجوال/سامسونج: MIME مستندات فقط (بدون امتدادات وحدها وبدون قبول الكل).
+ * Intent الناتج = مستندات/ملفات وليس كاميرا/صور.
  */
-export const SPREADSHEET_ACCEPT_MOBILE = ".xlsx,.xls,.xlsb,.csv,.ods";
+export const SPREADSHEET_ACCEPT_MOBILE = SPREADSHEET_ACCEPT_DOCUMENTS;
 
-/** توافق خلفي — يُفضّل spreadsheetAcceptForDevice() */
+/** توافق خلفي */
 export const SPREADSHEET_ACCEPT = SPREADSHEET_ACCEPT_DESKTOP;
 
 const PICKER_INPUT_ID = "tafriz-spreadsheet-file-picker";
@@ -42,7 +53,6 @@ export function spreadsheetAcceptForDevice(): string {
 export function isSpreadsheetFile(file: File): boolean {
   if (SPREADSHEET_EXT.test(file.name)) return true;
   const t = (file.type || "").toLowerCase();
-  // أندرويد/Drive أحيانًا يرجّع اسمًا بلا امتداد أو MIME غريب — لا نرفض تلقائيًا
   if (!t) return true;
   if (
     t.includes("sheet") ||
@@ -57,11 +67,9 @@ export function isSpreadsheetFile(file: File): boolean {
   ) {
     return true;
   }
-  // رفض صريح للصور/فيديو حتى لا يمرّ اختيار من المعرض بالخطأ
   if (t.startsWith("image/") || t.startsWith("video/") || t.startsWith("audio/")) {
     return false;
   }
-  // ملف بلا امتداد معروف لكن ليس وسائط — اقبله ودع المحرّك يفشل برسالة واضحة إن لزم
   return !file.name.includes(".") || SPREADSHEET_EXT.test(file.name);
 }
 
@@ -84,20 +92,18 @@ let activeResolver: PickResolver | null = null;
 let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * يفتح منتقي مستندات Excel/CSV (بدون كاميرا/معرض قدر الإمكان).
- * يجب استدعاؤه مباشرة من onClick (إيماءة المستخدم) — بدون await قبله.
+ * يفتح منتقي مستندات Excel/CSV.
+ * يُفضّل استدعاءه من onClick مباشرة؛ لمسارات الواجهة استخدم FileDropCard (label).
  */
 export function pickSpreadsheetFile(): Promise<File | null> {
   return pickSpreadsheetDetailed().then((r) => (r.status === "picked" ? r.file : null));
 }
 
-/** نفس المنتقي مع تمييز الإلغاء عن ملف مرفوض */
 export function pickSpreadsheetDetailed(): Promise<SpreadsheetPickResult> {
   return new Promise((resolve) => {
     const mobile = isMobileFilePicker();
     const win = window as FilePickerWindow;
 
-    // سطح المكتب فقط — File System Access API
     if (!mobile && typeof win.showOpenFilePicker === "function") {
       win
         .showOpenFilePicker({
@@ -110,6 +116,7 @@ export function pickSpreadsheetDetailed(): Promise<SpreadsheetPickResult> {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
                 "application/vnd.ms-excel": [".xls", ".xlsb"],
                 "text/csv": [".csv"],
+                "application/vnd.oasis.opendocument.spreadsheet": [".ods"],
               },
             },
           ],
@@ -132,7 +139,6 @@ export function pickSpreadsheetDetailed(): Promise<SpreadsheetPickResult> {
   });
 }
 
-/** نتيجة اختيار من input موجود في الواجهة (label/زر) */
 export function resultFromFileList(files: FileList | null | undefined): SpreadsheetPickResult {
   const file = files?.[0] ?? null;
   if (!file) return { status: "cancel" };
@@ -163,7 +169,6 @@ function ensurePickerInput(): HTMLInputElement {
   const input = document.createElement("input");
   input.id = PICKER_INPUT_ID;
   input.type = "file";
-  // لا تُخفَ بـ display:none — بعض متصفحات أندرويد تتجاهل .click() عليها
   input.style.cssText =
     "position:fixed;left:0;top:0;width:0.1px;height:0.1px;opacity:0;overflow:hidden;z-index:-1;";
   configurePickerInput(input);
@@ -177,19 +182,16 @@ function configurePickerInput(input: HTMLInputElement) {
   input.setAttribute("accept", accept);
   input.accept = accept;
   input.removeAttribute("capture");
-  // تلميح لبعض المتصفحات أن المطلوب مستند وليس وسائط
-  input.setAttribute("data-tafriz-picker", "spreadsheet");
+  input.setAttribute("data-tafriz-picker", "spreadsheet-documents");
 }
 
 function openDocumentInput(resolve: PickResolver) {
-  // إن كان اختيار سابق معلّقًا، ألغِه بهدوء قبل فتح منتقي جديد
   if (activeResolver) {
     settle({ status: "cancel" });
   }
   activeResolver = resolve;
 
   const input = ensurePickerInput();
-  // إعادة التعيين تسمح باختيار نفس الملف مرة أخرى
   try {
     input.value = "";
   } catch {
@@ -210,7 +212,6 @@ function openDocumentInput(resolve: PickResolver) {
   input.addEventListener("change", onChange);
   input.addEventListener("cancel", onCancel);
 
-  // مهلة أمان طويلة فقط — لا نُلغي عند focus (يكسر سامسونج)
   clearSafetyTimer();
   safetyTimer = setTimeout(() => {
     if (activeResolver === resolve) {
@@ -220,6 +221,5 @@ function openDocumentInput(resolve: PickResolver) {
     }
   }, 5 * 60 * 1000);
 
-  // نقرة مباشرة ضمن إيماءة المستخدم
   input.click();
 }

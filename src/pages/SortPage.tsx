@@ -830,7 +830,7 @@ export default function SortPage({ onNavigate }: SortPageProps = {}) {
           {/* استيراد Excel أولًا — أوضح للمستخدم من اللصق النصي */}
           <FileDropCard
             label="استيراد ملف إحالة Excel"
-            hint="اختر ملف .xlsx أو .xls أو .csv من مستندات الجهاز — بدون كاميرا"
+            hint="يفتح المستندات والملفات مباشرة (التنزيلات / My Files / Drive) — بدون كاميرا أو صور"
             file={referralFile}
             progress={referralProgress}
             onSelect={handleReferralSelect}
