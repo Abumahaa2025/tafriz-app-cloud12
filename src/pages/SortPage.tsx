@@ -711,7 +711,7 @@ export default function SortPage({ onNavigate }: SortPageProps = {}) {
         <CardContent className="flex flex-col gap-3">
           <FileDropCard
             label="استيراد ملف الداتا (Excel)"
-            hint="يفتح مستندات الجهاز (التنزيلات، الملفات، Drive، واتساب) — بدون كاميرا أو صور"
+            hint="اضغط هنا لفتح مستندات Excel من الجهاز"
             file={dataFile}
             progress={dataProgress}
             onSelect={handleDataSelect}
@@ -830,7 +830,7 @@ export default function SortPage({ onNavigate }: SortPageProps = {}) {
           {/* استيراد Excel أولًا — أوضح للمستخدم من اللصق النصي */}
           <FileDropCard
             label="استيراد ملف إحالة Excel"
-            hint="اضغط «من المستندات / الملفات» ثم اختر Excel من Downloads أو مفاتي — تجاهل الكاميرا إن ظهرت"
+            hint="اضغط هنا لفتح مستندات Excel من الجهاز"
             file={referralFile}
             progress={referralProgress}
             onSelect={handleReferralSelect}
