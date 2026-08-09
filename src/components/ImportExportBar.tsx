@@ -1,9 +1,8 @@
 import * as React from "react";
-import { Download, FolderOpen, MessageCircle } from "lucide-react";
+import { Download, Upload, MessageCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { nativeShareText } from "@/lib/native-share";
 import {
-  isSamsungFilePicker,
   resultFromFileList,
   spreadsheetAcceptForDevice,
 } from "@/lib/pick-spreadsheet";
@@ -29,7 +28,6 @@ export function ImportExportBar({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [status, setStatus] = React.useState<string | null>(null);
   const accept = spreadsheetAcceptForDevice();
-  const samsung = isSamsungFilePicker();
 
   function flashStatus(msg: string) {
     setStatus(msg);
@@ -111,19 +109,14 @@ export function ImportExportBar({
           onClick={prepareInput}
           className={cn(buttonVariants({ variant: "secondary" }), "flex-1 cursor-pointer")}
         >
-          <FolderOpen className="h-4 w-4" />
-          من المستندات
+          <Upload className="h-4 w-4" />
+          استيراد
         </label>
         <Button variant="secondary" className="flex-1" onClick={() => void handleExport()}>
           <Download className="h-4 w-4" />
           تصدير
         </Button>
       </div>
-      {samsung && (
-        <p className="text-center text-[10px] font-bold text-amber-800 dark:text-amber-200">
-          عند القائمة اختر «ملفاتي» — لا تختار الكاميرا أو المعرض
-        </p>
-      )}
       <Button
         className="w-full bg-[#25D366] text-white hover:bg-[#25D366]/90"
         onClick={handleOpenWhatsApp}
