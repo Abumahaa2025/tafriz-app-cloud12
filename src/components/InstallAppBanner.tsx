@@ -7,7 +7,6 @@ import {
   InstallState,
   isRunningStandalone,
   isAndroidDevice,
-  isInAppBrowser,
   openInstalledAppNavigation,
   rememberPromptDismissed,
   shouldOfferInstallUi,
@@ -116,22 +115,10 @@ export function InstallAppBanner() {
   }
 
   async function downloadAndroidApk() {
-    if (isInAppBrowser()) {
-      setApkHint(
-        "افتح الصفحة في Chrome (⋮ → فتح في المتصفح) ثم أعد التنزيل — متصفح واتساب يمنع تثبيت APK."
-      );
-      return;
-    }
     setApkHint("جاري تجهيز ملف التنزيل…");
     const result = await startAndroidApkDownload();
+    if (result.ok) setApkDownloaded(true);
     setApkHint(result.message);
-
-  function downloadAndroidApk() {
-    setApkDownloaded(true);
-    setApkHint(
-      "تم التنزيل. من Downloads افتح Tafriz.apk وثبّته، ثم اضغط «فتح التطبيق». فعّل إذن التثبيت من المتصفح إن طُلب."
-    );
-    startAndroidApkDownload();
   }
 
   async function onInstallClick() {
@@ -229,16 +216,8 @@ export function InstallAppBanner() {
           </Button>
         )}
 
-        {android && state !== "waiting" && (
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            onClick={() => void downloadAndroidApk()}
-          >
-
         {android && state !== "waiting" && state !== "installed" && (
-          <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
+          <Button type="button" variant="secondary" className="w-full" onClick={() => void downloadAndroidApk()}>
             <Download className="h-4 w-4" />
             تنزيل التطبيق
           </Button>

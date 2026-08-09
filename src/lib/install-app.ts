@@ -179,14 +179,11 @@ export function chromeIntentUrl(): string {
 /**
  * مسار APK بدون تحويلات vercel الخاصة بـ /downloads/
  * (WebView داخل واتساب/إنستغرام كانت تُحوَّل لصفحة HTML فلا يظهر تنزيل).
+ * المسار الواضح للمستخدم: تنزيل → تثبيت من التنزيلات → فتح التطبيق.
  */
 export const ANDROID_APK_HREF = "/apk/Tafriz.apk";
 /** مسار قديم للتوافق */
 export const ANDROID_APK_HREF_LEGACY = "/downloads/Tafriz.apk";
- * حزمة أندرويد — مسار /apk/ بدون تحويلات WebView على /downloads/.
- * المسار الواضح للمستخدم: تنزيل → تثبيت من التنزيلات → فتح التطبيق.
- */
-export const ANDROID_APK_HREF = "/apk/Tafriz.apk";
 
 export function isAndroidDevice(): boolean {
   return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
@@ -235,8 +232,7 @@ export type ApkDownloadResult = {
  * - ليس بسبب الترويسات الأمنية.
  * - فرق المتصفح/النظام: WebView واتساب، Samsung Internet، إذن «تثبيت تطبيقات غير معروفة».
  * - مسار /apk/ يتجنّب تحويلات /downloads/ القديمة.
-
- * يبدأ تنزيل APK الحقيقي (شريط التنزيلات يظهر على أندرويد).
+ *
  * بعد التنزيل: المستخدم يثبّت الملف ثم يعود لـ «فتح التطبيق».
  */
 export async function startAndroidApkDownload(): Promise<ApkDownloadResult> {
