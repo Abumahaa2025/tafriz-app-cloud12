@@ -176,8 +176,11 @@ export function chromeIntentUrl(): string {
   return `intent://${host}${pathname}#Intent;scheme=https;package=com.android.chrome;end`;
 }
 
-/** حزمة أندرويد الحقيقية (APK) — احتياطي عندما يثبّت المتصفح اختصار ويب فقط. */
-export const ANDROID_APK_HREF = "/downloads/Tafriz.apk";
+/**
+ * حزمة أندرويد — مسار /apk/ بدون تحويلات WebView على /downloads/.
+ * المسار الواضح للمستخدم: تنزيل → تثبيت من التنزيلات → فتح التطبيق.
+ */
+export const ANDROID_APK_HREF = "/apk/Tafriz.apk";
 
 export function isAndroidDevice(): boolean {
   return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
@@ -185,7 +188,7 @@ export function isAndroidDevice(): boolean {
 
 /** هل الجهاز يحتاج غالبًا مسار APK لأن WebAPK غير موثوق؟ */
 export function prefersAndroidApkInstall(): boolean {
-  // Samsung Internet كثيرًا يثبّت اختصار ويب فقط — نعرض تنزيل APK بوضوح
+  // Samsung Internet / هواوي / متصفحات أخرى — نعرض تنزيل APK بوضوح ضمن المسار
   return (
     isAndroidDevice() &&
     (isHuaweiFamilyDevice() || isOtherAndroidBrowser() || isSamsungInternet())
@@ -193,15 +196,12 @@ export function prefersAndroidApkInstall(): boolean {
 }
 
 /**
- * يبدأ تنزيل APK الحقيقي ويُظهر مسار التنزيل على أندرويد/سامسونج.
- *
- * مهم: لا نُحوّل SamsungBrowser بعيدًا عن هذا المسار في vercel.json —
- * التحويل السابق كان يرجع HTML بدل ملف APK فيختفي التنزيل ولا يُثبَّت شيء.
+ * يبدأ تنزيل APK الحقيقي (شريط التنزيلات يظهر على أندرويد).
+ * بعد التنزيل: المستخدم يثبّت الملف ثم يعود لـ «فتح التطبيق».
  */
 export function startAndroidApkDownload(): void {
   if (typeof window === "undefined") return;
   const url = `${ANDROID_APK_HREF}?dl=${Date.now()}`;
-  // تنقل مباشر: يفعّل مدير التنزيلات على كروم/سامسونج مع Content-Disposition
   window.location.assign(url);
 }
 

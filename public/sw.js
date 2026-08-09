@@ -40,7 +40,9 @@ self.addEventListener("fetch", (event) => {
   // لا تتدخل في تنزيل APK — وإلا قد يختفي شريط التنزيل على سامسونج/كروم
   if (
     url.origin === self.location.origin &&
-    (url.pathname.startsWith("/downloads/") || url.pathname.endsWith(".apk"))
+    (url.pathname.startsWith("/downloads/") ||
+      url.pathname.startsWith("/apk/") ||
+      url.pathname.endsWith(".apk"))
   ) {
     return;
   }
