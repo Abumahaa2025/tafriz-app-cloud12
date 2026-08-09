@@ -7,6 +7,7 @@ import {
   InstallState,
   isRunningStandalone,
   isAndroidDevice,
+  isInAppBrowser,
   openInstalledAppNavigation,
   rememberPromptDismissed,
   shouldOfferInstallUi,
@@ -114,6 +115,17 @@ export function InstallAppBanner() {
     openInstalledAppNavigation();
   }
 
+  async function downloadAndroidApk() {
+    if (isInAppBrowser()) {
+      setApkHint(
+        "افتح الصفحة في Chrome (⋮ → فتح في المتصفح) ثم أعد التنزيل — متصفح واتساب يمنع تثبيت APK."
+      );
+      return;
+    }
+    setApkHint("جاري تجهيز ملف التنزيل…");
+    const result = await startAndroidApkDownload();
+    setApkHint(result.message);
+
   function downloadAndroidApk() {
     setApkDownloaded(true);
     setApkHint(
@@ -216,6 +228,14 @@ export function InstallAppBanner() {
             تثبيت الآن
           </Button>
         )}
+
+        {android && state !== "waiting" && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => void downloadAndroidApk()}
+          >
 
         {android && state !== "waiting" && state !== "installed" && (
           <Button type="button" variant="secondary" className="w-full" onClick={downloadAndroidApk}>
